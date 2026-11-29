@@ -3,15 +3,19 @@
 namespace Yireo\Whoops\Test\Integration\Plugin;
 
 use Exception;
+use Laminas\Stdlib\Parameters;
 use Magento\Framework\App\Bootstrap as AppBootstrap;
 use Magento\Framework\App\Http;
 use Magento\Framework\App\Request\Http as HttpRequest;
+use Magento\Framework\HTTP\PhpEnvironment\RemoteAddress;
+use Magento\Framework\Interception\DefinitionInterface;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use Whoops\Handler\PrettyPageHandler;
 use Whoops\Run as WhoopsRunner;
 use Yireo\IntegrationTestHelper\Test\Integration\Traits\AssertInterceptorPluginIsRegistered;
+use Yireo\Whoops\Handler\SafeJsonResponseHandler;
 use Yireo\Whoops\Plugin\HttpApp as HttpAppPlugin;
 
 class HttpAppTest extends TestCase
@@ -129,12 +133,126 @@ class HttpAppTest extends TestCase
         $this->assertSame([], $this->whoopsRunner->getHandlers());
     }
 
-    private function getPlugin(): HttpAppPlugin
+    public function testPluginHooksIntoLaunchAndCatchException(): void
     {
-        return Bootstrap::getObjectManager()->create(HttpAppPlugin::class, [
+        $methods = Bootstrap::getObjectManager()->get(DefinitionInterface::class)->getMethodList(HttpAppPlugin::class);
+
+        $this->assertSame(DefinitionInterface::LISTENER_AROUND, $methods['launch'] ?? null);
+        $this->assertSame(DefinitionInterface::LISTENER_BEFORE, $methods['catchException'] ?? null);
+    }
+
+    public function testJsonHandlerIsUsedForAjaxRequests(): void
+    {
+        $request = $this->createRequest();
+        $request->getHeaders()->addHeaderLine('X-Requested-With', 'XMLHttpRequest');
+
+        $this->getPlugin($request)->beforeCatchException(
+            $this->createStub(Http::class),
+            $this->getAppBootstrap(true),
+            new Exception('Whoops integration test')
+        );
+
+        $handlers = $this->whoopsRunner->getHandlers();
+        $this->assertCount(1, $handlers);
+        $this->assertInstanceOf(SafeJsonResponseHandler::class, $handlers[0]);
+    }
+
+    public function testJsonHandlerIsUsedWhenJsonIsAccepted(): void
+    {
+        $request = $this->createRequest();
+        $request->getHeaders()->addHeaderLine('Accept', 'application/json');
+
+        $this->getPlugin($request)->beforeCatchException(
+            $this->createStub(Http::class),
+            $this->getAppBootstrap(true),
+            new Exception('Whoops integration test')
+        );
+
+        $this->assertInstanceOf(SafeJsonResponseHandler::class, $this->whoopsRunner->getHandlers()[0]);
+    }
+
+    /**
+     * @magentoConfigFixture default/dev/restrict/allow_ips 192.0.2.1, 127.0.0.1
+     */
+    public function testWhoopsIsUsedForClientInsideAllowedIps(): void
+    {
+        $request = $this->createRequest(['REMOTE_ADDR' => '127.0.0.1']);
+
+        $this->getPlugin($request)->beforeCatchException(
+            $this->createStub(Http::class),
+            $this->getAppBootstrap(true),
+            new Exception('Whoops integration test')
+        );
+
+        $this->assertInstanceOf(PrettyPageHandler::class, $this->whoopsRunner->getHandlers()[0]);
+    }
+
+    /**
+     * @magentoConfigFixture default/yireo_whoops/settings/editor vscode
+     */
+    public function testEditorIsReadFromConfig(): void
+    {
+        $this->getPlugin()->beforeCatchException(
+            $this->createStub(Http::class),
+            $this->getAppBootstrap(true),
+            new Exception('Whoops integration test')
+        );
+
+        $handler = $this->whoopsRunner->getHandlers()[0];
+        $this->assertInstanceOf(PrettyPageHandler::class, $handler);
+        $this->assertStringStartsWith('vscode://', (string)$handler->getEditorHref('/foo.php', 42));
+    }
+
+    public function testDiConfigurationHidesEnvironmentCredentials(): void
+    {
+        $request = $this->createRequest();
+        $request->setEnv(new Parameters(['APP_SECRET' => 'secret', 'PATH' => '/usr/bin']));
+
+        $this->getPlugin($request)->beforeCatchException(
+            $this->createStub(Http::class),
+            $this->getAppBootstrap(true),
+            new Exception('Whoops integration test')
+        );
+
+        $masked = (new ReflectionMethod(PrettyPageHandler::class, 'masked'))->invoke(
+            $this->whoopsRunner->getHandlers()[0],
+            ['APP_SECRET' => 'secret', 'PATH' => '/usr/bin'],
+            '_ENV'
+        );
+
+        $this->assertNotSame('secret', $masked['APP_SECRET']);
+        $this->assertSame('/usr/bin', $masked['PATH']);
+    }
+
+    private function getPlugin(?HttpRequest $request = null): HttpAppPlugin
+    {
+        $arguments = [
             'whoopsRunner' => $this->whoopsRunner,
             'pageHandler' => Bootstrap::getObjectManager()->create(PrettyPageHandler::class),
-        ]);
+            'jsonHandler' => Bootstrap::getObjectManager()->create(SafeJsonResponseHandler::class),
+        ];
+
+        if ($request !== null) {
+            $arguments['request'] = $request;
+            $arguments['remoteAddress'] = Bootstrap::getObjectManager()->create(
+                RemoteAddress::class,
+                ['httpRequest' => $request]
+            );
+        }
+
+        return Bootstrap::getObjectManager()->create(HttpAppPlugin::class, $arguments);
+    }
+
+    /**
+     * @param array<string, string> $server
+     */
+    private function createRequest(array $server = []): HttpRequest
+    {
+        $request = Bootstrap::getObjectManager()->create(HttpRequest::class);
+        $request->setServer(new Parameters($server));
+        $request->setEnv(new Parameters());
+
+        return $request;
     }
 
     private function getAppBootstrap(bool $developerMode): AppBootstrap

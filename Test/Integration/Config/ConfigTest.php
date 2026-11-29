@@ -28,4 +28,20 @@ class ConfigTest extends TestCase
     {
         $this->assertSame('', Bootstrap::getObjectManager()->get(Config::class)->getEditor());
     }
+
+    public function testAllowedIpsAreEmptyByDefault(): void
+    {
+        $this->assertSame([], Bootstrap::getObjectManager()->get(Config::class)->getAllowedIps());
+    }
+
+    /**
+     * @magentoConfigFixture default/dev/restrict/allow_ips 127.0.0.1, magento.test
+     */
+    public function testAllowedIpsAreReadFromConfig(): void
+    {
+        $this->assertSame(
+            ['127.0.0.1', 'magento.test'],
+            Bootstrap::getObjectManager()->get(Config::class)->getAllowedIps()
+        );
+    }
 }
