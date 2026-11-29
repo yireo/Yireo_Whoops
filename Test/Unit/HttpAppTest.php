@@ -105,6 +105,62 @@ class HttpAppTest extends TestCase
         $this->assertTrue($this->jsonHandler->addTraceToOutput());
     }
 
+    public function testPrettyPageHandlerIsUsedWithoutAcceptHeader(): void
+    {
+        $this->request->method('isAjax')->willReturn(false);
+        $this->request->method('getHeader')->willReturn(false);
+
+        $this->getPlugin()->beforeCatchException($this->getSubject(), $this->getBootstrap(true), new Exception('test'));
+
+        $this->assertSame([$this->pageHandler], $this->whoopsRunner->getHandlers());
+    }
+
+    public function testPrettyPageHandlerIsUsedWhenRequestFails(): void
+    {
+        $this->request->method('isAjax')->willThrowException(new RuntimeException('No request'));
+
+        $this->getPlugin()->beforeCatchException($this->getSubject(), $this->getBootstrap(true), new Exception('test'));
+
+        $this->assertSame([$this->pageHandler], $this->whoopsRunner->getHandlers());
+    }
+
+    public function testWrappedErrorWithoutPreviousIsHandledAsIs(): void
+    {
+        $exception = new WrappedError('plain wrapped error');
+        $this->logger = $this->createMock(LoggerInterface::class);
+        $this->logger->expects($this->once())
+            ->method('critical')
+            ->with('plain wrapped error', ['exception' => $exception]);
+
+        $this->getPlugin()->beforeCatchException($this->getSubject(), $this->getBootstrap(true), $exception);
+    }
+
+    public function testCustomViewsFolderIsFirstResourcePath(): void
+    {
+        $this->getPlugin()->beforeCatchException($this->getSubject(), $this->getBootstrap(true), new Exception('test'));
+
+        $this->assertSame(
+            realpath(dirname(__DIR__, 2) . '/view/whoops'),
+            realpath($this->pageHandler->getResourcePaths()[0])
+        );
+    }
+
+    public function testEmptyHiddenKeyPatternHidesNoExtraKeys(): void
+    {
+        $this->request->method('getServer')->willReturn(new Parameters(['MYSQL_PASSWORD' => 'value']));
+        $this->request->method('getEnv')->willReturn(new Parameters(['MYSQL_PASSWORD' => 'value']));
+
+        $this->getPlugin([], '')->beforeCatchException(
+            $this->getSubject(),
+            $this->getBootstrap(true),
+            new Exception('test')
+        );
+
+        $method = new \ReflectionMethod(PrettyPageHandler::class, 'masked');
+        $masked = $method->invoke($this->pageHandler, ['MYSQL_PASSWORD' => 'value'], '_ENV');
+        $this->assertSame('value', $masked['MYSQL_PASSWORD']);
+    }
+
     public function testLaunchDoesNotCatchErrorsOutsideDeveloperMode(): void
     {
         $this->appState->method('getMode')->willReturn(State::MODE_DEFAULT);

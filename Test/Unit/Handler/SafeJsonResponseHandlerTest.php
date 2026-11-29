@@ -22,6 +22,39 @@ class SafeJsonResponseHandlerTest extends TestCase
         }
     }
 
+    public function testContentTypeIsJson(): void
+    {
+        $this->assertSame('application/json', (new SafeJsonResponseHandler())->contentType());
+    }
+
+    public function testFramesKeepLocationDetails(): void
+    {
+        $data = $this->handle($this->createException('secret-' . 'password'), true);
+
+        $frame = $data['error']['trace'][0];
+        $this->assertArrayHasKey('file', $frame);
+        $this->assertArrayHasKey('line', $frame);
+        $this->assertArrayHasKey('class', $frame);
+        $this->assertSame($data['error']['file'], __FILE__);
+    }
+
+    public function testHandlerEndsWhoopsHandling(): void
+    {
+        $handler = new SafeJsonResponseHandler();
+        $secondHandler = new SafeJsonResponseHandler();
+
+        $runner = new WhoopsRunner();
+        $runner->allowQuit(false);
+        $runner->writeToOutput(false);
+        $runner->sendHttpCode(false);
+        $runner->pushHandler($secondHandler);
+        $runner->pushHandler($handler);
+
+        $output = $runner->handleException(new RuntimeException('test'));
+
+        $this->assertSame(1, substr_count($output, '"error"'));
+    }
+
     public function testTraceIsOmittedWhenDisabled(): void
     {
         $data = $this->handle($this->createException('secret-' . 'password'), false);
