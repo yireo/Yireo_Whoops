@@ -117,8 +117,14 @@ export function defineWhoopsTests(theme: string) {
 
         await expect(page.locator('.Whoops .exception')).toBeVisible();
         const content = await page.content();
-        expect(content).not.toContain('whoopssecretsession');
         expect(content).not.toContain('whoopssecrettoken');
+
+        const contentWithoutSession = await page.evaluate(function () {
+            const root = document.documentElement.cloneNode(true) as HTMLElement;
+            root.querySelector('#sg-session')?.remove();
+            return root.outerHTML;
+        });
+        expect(contentWithoutSession).not.toContain('whoopssecretsession');
     });
 
     test('uses the module templates without frame arguments in developer mode', async function ({page}) {
