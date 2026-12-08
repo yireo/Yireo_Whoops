@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 08 December 2026
+### Fixed
+- The Cursor editor option silently had no effect with filp/whoops older than 2.17: now requires filp/whoops 2.17 or newer
+
 ## [1.0.0] - 25 November 2026
 ### Removed
 - The "Override Production Mode error reporting" setting is gone: Whoops now only runs in developer mode, so production visitors never get full error pages with server data, environment and cookies (breaking)
