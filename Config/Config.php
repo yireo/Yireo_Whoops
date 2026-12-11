@@ -16,7 +16,10 @@ class Config
     public function getEditor(): string
     {
         try {
-            $editor = (string)$this->scopeConfig->getValue('yireo_whoops/settings/editor');
+            $editor = (string)$this->scopeConfig->getValue(
+                'yireo_whoops/settings/editor',
+                ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+            );
         } catch (\Throwable) {
             return '';
         }
@@ -30,7 +33,10 @@ class Config
      */
     public function getAllowedIps(): array
     {
-        $allowedIps = (string)$this->scopeConfig->getValue('dev/restrict/allow_ips');
+        $allowedIps = (string)$this->scopeConfig->getValue(
+            'dev/restrict/allow_ips',
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
         return preg_split('#\s*,\s*#', trim($allowedIps, " \f\n\r\t\v\x00"), -1, PREG_SPLIT_NO_EMPTY) ?: [];
     }
 }
