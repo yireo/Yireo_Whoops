@@ -3,8 +3,7 @@
     "composer_name": "yireo/magento2-whoops",
     "sequence": [
         "Magento_Backend",
-        "Magento_Config",
-        "Magento_Store"
+        "Magento_Config"
     ],
     "php_versions": [
         "8.2",
