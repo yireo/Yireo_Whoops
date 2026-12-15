@@ -62,3 +62,8 @@ node_modules/
 .yireo-extension-builder.json
 MEMORY.md
 .phpunit.result.cache
+auth.json
+.env
+.env.*
+!.env.example
+!.env.*.example
