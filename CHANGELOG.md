@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.2] - 22 December 2026
+### Fixed
+- The editor and developer IP restriction settings are now always read from the default scope explicitly, instead of relying on an implicit scope
+
 ## [1.0.1] - 08 December 2026
 ### Fixed
 - The Cursor editor option silently had no effect with filp/whoops older than 2.17: now requires filp/whoops 2.17 or newer
